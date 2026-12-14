@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">香蕉文件管理·主机</string>
+    <string name="home_title">🍌 香蕉文件管理 · 主机</string>
+    <string name="home_sub">手机当服务器，同一个 Wi-Fi 里用任何浏览器打开就能传文件</string>
+
+    <string name="state_on">● 已开启</string>
+    <string name="state_off">○ 未开启</string>
+    <string name="state_failed">○ 启动失败</string>
+    <string name="hint_start">点下面的按钮启动，然后把这个地址发到电脑或平板上</string>
+    <string name="hint_running">同一个 Wi-Fi 下，在电脑浏览器里打开下面的地址</string>
+    <string name="hint_off">点按钮启动，然后把地址发到电脑或平板上</string>
+
+    <string name="btn_start">启动服务</string>
+    <string name="btn_stop">停止服务</string>
+    <string name="btn_grant">授权访问全部文件</string>
+    <string name="btn_open">在这台手机上打开</string>
+    <string name="btn_lang">🌐 中文</string>
+
+    <string name="toast_stopped">已停止</string>
+    <string name="toast_start_first">先启动服务</string>
+    <string name="toast_no_browser">没有浏览器能打开</string>
+    <string name="toast_copied">已复制 %1$s</string>
+    <string name="no_addr">没有可用的局域网地址（连上 Wi-Fi 再试）</string>
+
+    <string name="tips">没有密码，同一个 Wi-Fi 里的人都能打开——别把手机放到公网上。\n上传、下载、ZIP 打包、改名、删除、新建文件夹都在网页里；手机上这个界面只负责开关。</string>
+    <string name="log_title">最近日志</string>
+
+    <string name="lang_title">语言</string>
+    <string name="lang_auto">跟随系统</string>
+    <string name="lang_zh">中文</string>
+    <string name="lang_en">English</string>
+    <string name="no_settings_page">这个系统没有那个设置页</string>
+
+    <string name="notif_channel">文件服务</string>
+    <string name="notif_channel_desc">手机上的文件服务在运行时显示</string>
+    <string name="notif_title_on">文件服务已开启</string>
+    <string name="notif_title_starting">正在启动…</string>
+    <string name="notif_title_failed">启动失败</string>
+    <string name="notif_text_on">http://%1$s:%2$d/  ·  %3$d 个根目录</string>
+    <string name="notif_preparing">正在准备端口</string>
+    <string name="notif_stop">停止</string>
+    <string name="no_wifi">没有 Wi-Fi</string>
+    <string name="root_internal">内部存储</string>
+    <string name="root_sd">SD 卡 %1$s</string>
+    <string name="root_app">App 目录</string>
+</resources>

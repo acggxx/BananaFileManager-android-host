@@ -38,7 +38,7 @@ echo "== 3/5 d8 =="
     $(find build/classes -name "*.class")
 
 echo "== 4/5 打包 + 对齐 =="
-"$BT/aapt.exe" package -f -M AndroidManifest.xml -S res -I "$AJ" -F build/app.unsigned.apk
+"$BT/aapt.exe" package -f -M AndroidManifest.xml -S res -A assets -I "$AJ" -F build/app.unsigned.apk
 python - <<'PY'
 import zipfile
 z = zipfile.ZipFile('build/app.unsigned.apk', 'a', zipfile.ZIP_DEFLATED)

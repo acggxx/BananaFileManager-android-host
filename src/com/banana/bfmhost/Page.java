@@ -7,7 +7,13 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** 目录页：一份内联的 HTML + CSS + JS，不依赖任何前端库。 */
+/**
+ * 目录页：一份内联的 HTML + CSS + JS，不依赖任何前端库。
+ *
+ * 模板就是主线 Python 版里的那一份（assets/page.html），所以两边的网页端
+ * 长得一样、按钮一样、行为一样；只有 @@SHARE@@（分享地址）和 @@MAXUP@@
+ * 这种跟平台有关的占位符由各自的服务器填。
+ */
 final class Page {
 
     static final class Entry {
@@ -24,7 +30,112 @@ final class Page {
         }
     }
 
+    private static volatile String TPL_ZH;
+    private static volatile String TPL_EN;
+    private static volatile String LANG = "zh";
+
     private Page() {
+    }
+
+    /** 中英文两份页面模板（就是主线两个仓库里那两份，占位符完全一样）。 */
+    static void setTemplates(String zh, String en) {
+        TPL_ZH = zh;
+        TPL_EN = en;
+    }
+
+    static void setLang(String lang) {
+        LANG = "en".equals(lang) ? "en" : "zh";
+    }
+
+    static String lang() {
+        return LANG;
+    }
+
+    static String template() {
+        return "en".equals(LANG) ? TPL_EN : TPL_ZH;
+    }
+
+    static boolean ready() {
+        return TPL_ZH != null && TPL_ZH.length() > 0;
+    }
+
+    /** 页面上的字：跟模板同一种语言，不然中文壳子配英文按钮很怪。 */
+    private static final class Txt {
+        final String crumbRoot;
+        final String notInserted;
+        final String selTitle;
+        final String dlTipDir;
+        final String dlTipFile;
+        final String copy;
+        final String copyTip;
+        final String move;
+        final String moveTip;
+        final String download;
+        final String rename;
+        final String delete;
+        final String unreadable;
+        final String shareTitle;
+        final String shareSub;
+        final String shareHint;
+        final String noNet;
+        final String addrTip;
+
+        Txt(String crumbRoot, String notInserted, String selTitle, String dlTipDir,
+            String dlTipFile, String copy, String copyTip, String move, String moveTip,
+            String download, String rename, String delete, String unreadable,
+            String shareTitle, String shareSub, String shareHint, String noNet,
+            String addrTip) {
+            this.crumbRoot = crumbRoot;
+            this.notInserted = notInserted;
+            this.selTitle = selTitle;
+            this.dlTipDir = dlTipDir;
+            this.dlTipFile = dlTipFile;
+            this.copy = copy;
+            this.copyTip = copyTip;
+            this.move = move;
+            this.moveTip = moveTip;
+            this.download = download;
+            this.rename = rename;
+            this.delete = delete;
+            this.unreadable = unreadable;
+            this.shareTitle = shareTitle;
+            this.shareSub = shareSub;
+            this.shareHint = shareHint;
+            this.noNet = noNet;
+            this.addrTip = addrTip;
+        }
+    }
+
+    private static final Txt ZH = new Txt("根目录", " (未插入)", "勾上这一项", "打包成 zip 下载",
+            "下载文件", "复制", "复制，然后到目标文件夹点「📋 粘贴」", "移动",
+            "移动（剪切），然后到目标文件夹点「📋 粘贴」", "⬇ 下载", "重命名", "删除",
+            "读不了这个文件夹——回 App 里点一下「授权访问全部文件」再试。",
+            "📡 分享地址", "（点地址即复制，发给别人即可访问）",
+            "手机和访问设备要在同一个 Wi-Fi；这里只有明文 <b>http://</b>，不弹证书提示，首次打开就能用。",
+            "(未检测到网络)", "点击复制");
+
+    private static final Txt EN = new Txt("Root", " (not inserted)", "Select this one",
+            "Download as zip", "Download file", "Copy",
+            "Copy, then open the target folder and click Paste", "Move",
+            "Move (cut), then open the target folder and click Paste", "⬇ Download",
+            "Rename", "Delete",
+            "Can't read this folder — go back to the app and grant all-files access.",
+            "📡 Share address", "(click to copy; send it to anyone to let them in)",
+            "Both devices must be on the same Wi-Fi; plain <b>http://</b> only — no certificate prompt, it just works.",
+            "(no network detected)", "Click to copy");
+
+    private static Txt t() {
+        return "en".equals(LANG) ? EN : ZH;
+    }
+
+    /** 文件夹读不了时那句提示（FileServer 用）。 */
+    static String unreadable() {
+        return t().unreadable;
+    }
+
+    /** 日志/错误这种一小句：中文在前、英文在后。 */
+    static String m(String zh, String en) {
+        return "en".equals(LANG) ? en : zh;
     }
 
     static String esc(String s) {
@@ -39,7 +150,7 @@ final class Page {
                 case '<': b.append("&lt;"); break;
                 case '>': b.append("&gt;"); break;
                 case '"': b.append("&quot;"); break;
-                case '\'': b.append("&#39;"); break;
+                case '\'': b.append("&#x27;"); break;
                 default: b.append(c);
             }
         }
@@ -54,7 +165,7 @@ final class Page {
         StringBuilder b = new StringBuilder(s.length() + 8);
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c == '\\' || c == '\'' || c == '"') {
+            if (c == '\\' || c == '\'') {
                 b.append('\\').append(c);
             } else if (c == '\n' || c == '\r') {
                 b.append(' ');
@@ -67,172 +178,259 @@ final class Page {
         return b.toString();
     }
 
+    /**
+     * 路径的百分号编码，保留 "/" —— 和 Python 的 urllib.parse.quote 默认行为一致。
+     * 页面里的 data-p / href 存的都是这个形式，服务端会再解一次，所以这里是双编码。
+     */
+    static String urlPath(String s) {
+        return percent(s, true);
+    }
+
+    /** 完整编码（参数值），空格用 %20，别用 +。 */
     static String url(String s) {
+        return percent(s, false);
+    }
+
+    private static String percent(String s, boolean keepSlash) {
+        if (s == null) {
+            return "";
+        }
+        byte[] data;
         try {
-            return URLEncoder.encode(s == null ? "" : s, "UTF-8").replace("+", "%20");
+            data = s.getBytes("UTF-8");
         } catch (UnsupportedEncodingException e) {
             return "";
         }
-    }
-
-    static String human(long n) {
-        if (n < 1024) {
-            return n + " B";
-        }
-        double d = n;
-        String[] u = {"K", "M", "G", "T"};
-        for (int i = 0; i < u.length; i++) {
-            d = d / 1024.0;
-            if (d < 1024 || i == u.length - 1) {
-                return (d >= 100 ? String.format(Locale.US, "%.0f", d)
-                        : String.format(Locale.US, "%.1f", d)) + " " + u[i];
+        StringBuilder b = new StringBuilder(data.length * 3);
+        for (byte raw : data) {
+            int c = raw & 0xff;
+            boolean plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'
+                    || c == '~' || (keepSlash && c == '/');
+            if (plain) {
+                b.append((char) c);
+            } else {
+                b.append('%');
+                b.append(Character.toUpperCase(Character.forDigit((c >> 4) & 0xf, 16)));
+                b.append(Character.toUpperCase(Character.forDigit(c & 0xf, 16)));
             }
         }
-        return n + " B";
+        return b.toString();
     }
 
+    /** 与 Python 的 urllib.parse.unquote 一致：只认 %XX，"+" 保持原样。 */
+    static String unquote(String s) {
+        if (s == null || s.indexOf('%') < 0) {
+            return s == null ? "" : s;
+        }
+        byte[] out = new byte[s.length()];
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '%' && i + 2 < s.length()) {
+                int hi = Character.digit(s.charAt(i + 1), 16);
+                int lo = Character.digit(s.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    out[n++] = (byte) ((hi << 4) | lo);
+                    i += 2;
+                    continue;
+                }
+            }
+            byte[] one = String.valueOf(c).getBytes(StandardCharsetsHolder.UTF8);
+            for (byte x : one) {
+                if (n >= out.length) {
+                    byte[] bigger = new byte[out.length * 2 + 8];
+                    System.arraycopy(out, 0, bigger, 0, n);
+                    out = bigger;
+                }
+                out[n++] = x;
+            }
+        }
+        try {
+            return new String(out, 0, n, "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            return s;
+        }
+    }
+
+    private static final class StandardCharsetsHolder {
+        static final java.nio.charset.Charset UTF8 = java.nio.charset.Charset.forName("UTF-8");
+    }
+
+    /** Python: "%.0f%s" / 空间：B K M G T。 */
+    static String human(long n) {
+        double v = n;
+        String[] u = {"B", "K", "M", "G", "T"};
+        for (int i = 0; i < u.length; i++) {
+            if (v < 1024) {
+                return String.format(Locale.US, "%.0f", v) + u[i];
+            }
+            v = v / 1024.0;
+        }
+        return String.format(Locale.US, "%.1f", v) + "T";
+    }
+
+    /** Python: time.strftime("%m-%d %H:%M")。 */
     static String time(long ms) {
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date(ms));
+        return new SimpleDateFormat("MM-dd HH:mm", Locale.US).format(new Date(ms));
     }
 
+    /** 目录页 HTML：占位符和 Python 的 render_index 一一对应。 */
     static String index(String rootKey, List<Root> roots, String rel,
-                        List<Entry> entries, String msg) {
-        StringBuilder head = new StringBuilder();
+                        List<Entry> entries, String msg, String maxUp,
+                        List<String> addrs) {
+        String tpl = template();
+        if (tpl == null) {
+            throw new IllegalStateException("页面模板还没加载");
+        }
+        Txt tx = t();
+
+        StringBuilder rootsHtml = new StringBuilder();
         for (Root r : roots) {
-            boolean on = r.key.equals(rootKey);
-            head.append("<a class='r").append(on ? " on" : "").append("' href='/?root=")
-                    .append(url(r.key)).append("&p='>").append(esc(r.label)).append("</a>");
+            String label = r.label;
+            if (!r.dir.isDirectory()) {
+                label = label + tx.notInserted;
+            }
+            rootsHtml.append("<a class=\"root").append(r.key.equals(rootKey) ? " active" : "")
+                    .append("\" href=\"/?root=").append(r.key).append("&p=\">")
+                    .append(esc(label)).append("</a>");
         }
 
-        StringBuilder crumbs = new StringBuilder("<a href='/?root=")
-                .append(url(rootKey)).append("&p='>根目录</a>");
-        String acc = "";
         String[] parts = rel.split("/");
+        StringBuilder crumbs = new StringBuilder("<a href=\"/?root=" + rootKey + "&p=\">"
+                + esc(tx.crumbRoot) + "</a>");
+        StringBuilder acc = new StringBuilder();
         for (String part : parts) {
             if (part.length() == 0) {
                 continue;
             }
-            acc = (acc + "/" + part).replaceAll("^/+", "");
-            crumbs.append(" / <a href='/?root=").append(url(rootKey)).append("&p=")
-                    .append(url(acc)).append("'>").append(esc(part)).append("</a>");
+            acc.append('/').append(part);
+            String a = acc.toString();
+            while (a.startsWith("/")) {
+                a = a.substring(1);
+            }
+            crumbs.append("<span class=\"sep\">/</span><a href=\"/?root=").append(rootKey)
+                    .append("&p=").append(urlPath(a)).append("\">").append(esc(part)).append("</a>");
         }
 
         StringBuilder rows = new StringBuilder();
         if (rel.length() > 0) {
             int cut = rel.lastIndexOf('/');
             String up = cut < 0 ? "" : rel.substring(0, cut);
-            rows.append("<tr><td><a class='n' href='/?root=").append(url(rootKey))
-                    .append("&p=").append(url(up)).append("'>📁 ..</a></td>")
-                    .append("<td class='sz'>—</td><td class='dt'></td><td class='ops'></td></tr>");
-        }
-        if (entries.isEmpty() && rel.length() > 0) {
-            rows.append("<tr><td class='empty' colspan='4'>这个文件夹是空的</td></tr>");
+            rows.append("<tr class=\"up\"><td class=\"s\"></td><td><a href=\"/?root=")
+                    .append(rootKey).append("&p=").append(urlPath(up))
+                    .append("\">📁 ..</a></td><td></td><td></td><td></td></tr>");
         }
         for (Entry e : entries) {
-            String full = (rel.length() == 0 ? e.name : rel + "/" + e.name);
-            String base = "/?root=" + url(rootKey) + "&p=" + url(full);
-            rows.append("<tr><td><a class='n' href='")
-                    .append(e.dir ? base : ("/dl?root=" + url(rootKey) + "&p=" + url(full)))
-                    .append("'>").append(e.dir ? "📁 " : "📄 ").append(esc(e.name)).append("</a></td>")
-                    .append("<td class='sz'>").append(e.dir ? "—" : human(e.size)).append("</td>")
-                    .append("<td class='dt'>").append(e.dir ? "" : time(e.mtime)).append("</td>")
-                    .append("<td class='ops'>")
-                    .append("<a href='").append(e.dir
-                            ? ("/zip?root=" + url(rootKey) + "&p=" + url(full))
-                            : ("/dl?root=" + url(rootKey) + "&p=" + url(full)))
-                    .append("'>").append(e.dir ? "⬇ ZIP" : "⬇").append("</a>")
-                    .append("<button onclick='rn(").append(jsq(e.name)).append(")' title='改名'>✏️</button>")
-                    .append("<button class='del' onclick='del(").append(jsq(e.name)).append(")' title='删除'>🗑</button>")
-                    .append("</td></tr>");
+            String q = urlPath(e.name);
+            String full = rel.length() == 0 ? e.name : rel + "/" + e.name;
+            while (full.startsWith("/")) {
+                full = full.substring(1);
+            }
+            String qfull = urlPath(full);
+            String icon;
+            String link;
+            String sizeS;
+            if (e.dir) {
+                icon = "📁";
+                link = "/?root=" + rootKey + "&p=" + qfull;
+                sizeS = "—";
+            } else {
+                icon = "📄";
+                link = "/dl?root=" + rootKey + "&p=" + qfull;
+                sizeS = human(e.size);
+            }
+            String jsfull = esc(qfull).replace("'", "\\'");
+            String dl = "/dl?root=" + rootKey + "&p=" + qfull;
+            String dltip = e.dir ? tx.dlTipDir : tx.dlTipFile;
+
+            rows.append("<tr data-p=\"").append(qfull)
+                    .append("\" data-n=\"").append(qfull)
+                    .append("\" data-s=\"").append(e.dir ? 0 : e.size)
+                    .append("\" data-t=\"").append(e.mtime / 1000)
+                    .append("\" data-d=\"").append(e.dir ? 1 : 0).append("\">")
+                    .append("<td class=\"s\"><input type=\"checkbox\" class=\"ck\" title=\"")
+                    .append(esc(tx.selTitle)).append("\" onclick=\"pick(this)\"></td>")
+                    .append("<td><span class=\"ico\">").append(icon).append("</span><a href=\"")
+                    .append(link).append("\">").append(esc(e.name)).append("</a></td>")
+                    .append("<td class=\"size\">").append(sizeS)
+                    .append("</td><td class=\"date\">").append(e.dir ? "" : time(e.mtime))
+                    .append("</td>")
+                    .append("<td class=\"ops\">")
+                    .append("<button class=\"opc\" onclick=\"clipSel('copy','").append(jsfull)
+                    .append("')\" title=\"").append(esc(tx.copyTip)).append("\">")
+                    .append(esc(tx.copy)).append("</button>")
+                    .append("<button class=\"opc\" onclick=\"clipSel('move','").append(jsfull)
+                    .append("')\" title=\"").append(esc(tx.moveTip)).append("\">")
+                    .append(esc(tx.move)).append("</button>")
+                    .append("<a class=\"btn\" href=\"").append(dl).append("\" title=\"")
+                    .append(dltip).append("\">").append(esc(tx.download)).append("</a>")
+                    .append("<button onclick=\"rn('").append(jsfull).append("')\">")
+                    .append(esc(tx.rename)).append("</button> ")
+                    .append("<button class=\"del\" onclick=\"del_('").append(jsfull)
+                    .append("')\">").append(esc(tx.delete)).append("</button></td></tr>");
         }
 
         String msgHtml = msg == null || msg.length() == 0 ? ""
-                : "<div class='msg'>" + esc(msg) + "</div>";
+                : "<div class=\"msg\">" + esc(msg) + "</div>";
 
-        return TPL.replace("@@ROOTS@@", head.toString())
-                .replace("@@MSG@@", msgHtml)
+        StringBuilder addrHtml = new StringBuilder();
+        if (addrs != null) {
+            for (String a : addrs) {
+                addrHtml.append("<span class=\"addr\" title=\"").append(esc(tx.addrTip))
+                        .append("\" onclick=\"cp(this)\">http://")
+                        .append(a).append(":8080/</span>");
+            }
+        }
+        if (addrHtml.length() == 0) {
+            addrHtml.append("<span class='hint'>").append(esc(tx.noNet)).append("</span>");
+        }
+        String share = "<div class=\"share\"><b>" + esc(tx.shareTitle) + "</b>" + esc(tx.shareSub)
+                + "<br>" + addrHtml
+                + "<div class=\"hint\">" + tx.shareHint + "</div></div>";
+
+        return tpl.replace("@@ROOTS@@", rootsHtml.toString())
+                .replace("@@ROOTS2@@", rootsHtml.toString())
                 .replace("@@CRUMBS@@", crumbs.toString())
+                .replace("@@MSG@@", msgHtml)
                 .replace("@@ROWS@@", rows.toString())
-                .replace("@@ROOT@@", jsq(rootKey))
-                .replace("@@P@@", jsq(rel))
-                .replace("@@PURL@@", url(rel));
+                .replace("@@MAXUP@@", maxUp)
+                .replace("@@SHARE@@", share)
+                .replace("@@ROOTJS@@", jsonString(rootKey))
+                .replace("@@PATHJS@@", jsonString(rel));
     }
 
-    private static final String TPL = ""
-            + "<!doctype html><html lang='zh'><head><meta charset='utf-8'>"
-            + "<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
-            + "<meta name='theme-color' content='#1b1f24'><title>香蕉文件管理 · 主机</title><style>"
-            + ":root{--bg:#f5f6f8;--fg:#222;--sub:#6b7a89;--line:#e3e8ed;--hd:#1b1f24;--acc:#2f6fce;--card:#fff}"
-            + "@media (prefers-color-scheme:dark){:root{--bg:#141a21;--fg:#dbe6f2;--sub:#8fa3b8;"
-            + "--line:#28313c;--hd:#0f141a;--acc:#6aa6f5;--card:#1b232d}}"
-            + "*{box-sizing:border-box}"
-            + "body{margin:0;font:14px/1.5 -apple-system,system-ui,'Noto Sans SC',sans-serif;"
-            + "background:var(--bg);color:var(--fg)}"
-            + "header{background:var(--hd);color:#fff;padding:10px 14px;display:flex;gap:8px;"
-            + "align-items:center;flex-wrap:wrap}"
-            + "header h1{font-size:15px;margin:0 8px 0 0}"
-            + ".r{color:#9fb4c9;text-decoration:none;padding:4px 9px;border-radius:5px;font-size:13px}"
-            + ".r.on{background:var(--acc);color:#fff}"
-            + "main{max-width:1100px;margin:14px auto 44px;padding:0 12px}"
-            + ".crumb{margin:4px 0 10px;font-size:13px;color:var(--sub);word-break:break-all}"
-            + ".crumb a{color:var(--acc);text-decoration:none}"
-            + ".bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}"
-            + ".bar button{padding:8px 12px;font-size:13px;border:1px solid var(--line);"
-            + "border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}"
-            + ".bar button:active{background:var(--line)}"
-            + ".prog{font-size:12px;color:var(--sub);word-break:break-all}"
-            + "table{width:100%;border-collapse:collapse;background:var(--card);border-radius:8px;overflow:hidden;table-layout:fixed}"
-            + "th.sz,td.sz{width:84px}th.dt,td.dt{width:128px}th.ops,td.ops{width:148px}"
-            + "th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);font-size:13px}"
-            + "th{color:var(--sub);font-weight:600;font-size:12px}"
-            + "tr:last-child td{border-bottom:0}"
-            + "a.n{color:var(--fg);text-decoration:none;word-break:break-all}"
-            + "a.n:hover{color:var(--acc)}"
-            + ".sz,.dt{color:var(--sub);white-space:nowrap;font-size:12px}"
-            + ".ops{text-align:right;white-space:nowrap}"
-            + ".ops a,.ops button{margin-left:6px;font-size:12px;color:var(--acc);background:none;"
-            + "border:0;cursor:pointer;text-decoration:none;padding:2px}"
-            + ".ops button.del{color:#c0392b}"
-            + ".msg{padding:8px 10px;border-radius:6px;background:#fff4d6;color:#6a4b00;margin:6px 0 10px;font-size:13px}"
-            + ".empty{padding:22px;text-align:center;color:var(--sub)}"
-            + "@media (max-width:640px){.dt{display:none}th.ops,td.ops{width:92px}"
-            + ".ops a,.ops button{margin-left:2px;padding:4px 2px}}"
-            + "@media (max-width:460px){th.sz,td.sz{display:none}}"
-            + "</style></head><body>"
-            + "<header><h1>🍌 香蕉文件管理 · 主机</h1>@@ROOTS@@</header>"
-            + "<main>@@MSG@@<div class='crumb'>@@CRUMBS@@</div>"
-            + "<div class='bar'>"
-            + "<button onclick='pick(\"f\")'>⬆ 上传文件</button>"
-            + "<button onclick='pick(\"d\")'>📁 上传文件夹</button>"
-            + "<button onclick='mk()'>＋ 新建文件夹</button>"
-            + "<span id='prog' class='prog'></span>"
-            + "<input type='file' id='f' multiple hidden onchange='up(this.files)'>"
-            + "<input type='file' id='d' webkitdirectory hidden onchange='up(this.files)'>"
-            + "</div>"
-            + "<table><thead><tr><th>名称</th><th class='sz'>大小</th><th class='dt'>修改时间</th>"
-            + "<th class='ops' style='text-align:right'>操作</th></tr></thead><tbody>@@ROWS@@</tbody></table>"
-            + "</main><script>\n"
-            + "var ROOT='@@ROOT@@',P='@@P@@';\n"
-            + "function q(s){return encodeURIComponent(s)}\n"
-            + "function join(n){return P?P.replace(/\\/+$/,'')+'/'+n:n}\n"
-            + "function pick(id){document.getElementById(id).click()}\n"
-            + "function post(u,o){fetch(u,{method:'POST',body:new URLSearchParams(o)})"
-            + ".then(function(r){return r.text()}).then(function(t){"
-            + "if(t==='ok')location.reload();else alert(t)})}\n"
-            + "function rn(n){var v=prompt('新名字',n);if(v&&v!==n)post('/rename',{root:ROOT,p:P,name:n,to:v})}\n"
-            + "function del(n){if(confirm('删除「'+n+'」？文件夹里的内容会一起删掉'))post('/del',{root:ROOT,p:join(n)})}\n"
-            + "function mk(){var v=prompt('新文件夹名');if(v)post('/mkdir',{root:ROOT,p:P,name:v})}\n"
-            + "var Q=[],I=0,OK=0,FAIL=0;\n"
-            + "function up(files){Q=[].slice.call(files);I=0;OK=0;FAIL=0;if(Q.length)one()}\n"
-            + "function one(){if(I>=Q.length){set('完成：成功 '+OK+(FAIL?'，失败 '+FAIL:'')+'，正在刷新…');"
-            + "setTimeout(function(){location.reload()},700);return}\n"
-            + " var f=Q[I++],rel=f.webkitRelativePath||f.name;\n"
-            + " set('上传 '+I+'/'+Q.length+'：'+rel+' …');\n"
-            + " var x=new XMLHttpRequest();x.open('PUT','/up?root='+q(ROOT)+'&p='+q(join(rel)));\n"
-            + " x.upload.onprogress=function(e){if(e.lengthComputable)"
-            + "set('上传 '+I+'/'+Q.length+'：'+rel+' '+Math.round(e.loaded*100/e.total)+'%')};\n"
-            + " x.onload=function(){if(x.status===200)OK++;else{FAIL++;console.log(rel,x.status,x.responseText)}one()};\n"
-            + " x.onerror=function(){FAIL++;one()};x.send(f)}\n"
-            + "function set(t){document.getElementById('prog').textContent=t}\n"
-            + "</script></body></html>";
+    /** json.dumps 的字符串形式（够用就行：引号、反斜杠、控制字符）。 */
+    static String jsonString(String s) {
+        if (s == null) {
+            return "\"\"";
+        }
+        StringBuilder b = new StringBuilder(s.length() + 8).append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"': b.append("\\\""); break;
+                case '\\': b.append("\\\\"); break;
+                case '\n': b.append("\\n"); break;
+                case '\r': b.append("\\r"); break;
+                case '\t': b.append("\\t"); break;
+                default:
+                    if (c < 0x20) {
+                        b.append(String.format(Locale.US, "\\u%04x", (int) c));
+                    } else {
+                        b.append(c);
+                    }
+            }
+        }
+        return b.append('"').toString();
+    }
+
+    /** 给 Content-Disposition 的 filename*=UTF-8'' 用。 */
+    static String fileName(String s) {
+        try {
+            return URLEncoder.encode(s == null ? "" : s, "UTF-8").replace("+", "%20");
+        } catch (UnsupportedEncodingException e) {
+            return "";
+        }
+    }
 }

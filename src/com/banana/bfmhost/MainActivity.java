@@ -1,9 +1,11 @@
 package com.banana.bfmhost;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -56,6 +58,11 @@ public class MainActivity extends Activity {
     };
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Lang.wrap(base));
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
 
@@ -67,11 +74,32 @@ public class MainActivity extends Activity {
         scroll.addView(col, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView title = text("🍌 香蕉文件管理 · 主机", 19, TXT);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text(getString(R.string.home_title), 19, TXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
+        head.addView(title, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView sub = text("手机当服务器，同一个 Wi-Fi 里用任何浏览器打开就能传文件", 12.5f, SUB);
+        Button lang = new Button(this);
+        lang.setAllCaps(false);
+        lang.setText(R.string.btn_lang);
+        lang.setTextSize(12);
+        lang.setTextColor(BLUE);
+        lang.setBackground(round(0xFFE9EEF5, 9));
+        lang.setPadding(dp(8), 0, dp(8), 0);
+        lang.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickLang();
+            }
+        });
+        head.addView(lang, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
+        col.addView(head);
+
+        TextView sub = text(getString(R.string.home_sub), 12.5f, SUB);
         sub.setPadding(0, dp(4), 0, dp(16));
         col.addView(sub);
 
@@ -81,11 +109,11 @@ public class MainActivity extends Activity {
         card.setBackground(round(CARD, 12));
         col.addView(card, lp(-1, -2));
 
-        status = text("未开启", 17, SUB);
+        status = text(getString(R.string.state_off), 17, SUB);
         status.setTypeface(Typeface.DEFAULT_BOLD);
         card.addView(status);
 
-        hint = text("点下面的按钮启动，然后把这个地址发到电脑或平板上", 12.5f, SUB);
+        hint = text(getString(R.string.hint_start), 12.5f, SUB);
         hint.setPadding(0, dp(4), 0, dp(10));
         card.addView(hint);
 
@@ -100,7 +128,7 @@ public class MainActivity extends Activity {
 
         toggle = new Button(this);
         toggle.setAllCaps(false);
-        toggle.setText("启动服务");
+        toggle.setText(R.string.btn_start);
         toggle.setTextSize(15);
         toggle.setTextColor(Color.WHITE);
         toggle.setBackground(round(BLUE, 10));
@@ -110,7 +138,8 @@ public class MainActivity extends Activity {
                 if (HostService.running()) {
                     startService(new Intent(MainActivity.this, HostService.class)
                             .setAction(HostService.ACTION_STOP));
-                    Toast.makeText(MainActivity.this, "已停止", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, R.string.toast_stopped,
+                            Toast.LENGTH_SHORT).show();
                 } else {
                     Intent i = new Intent(MainActivity.this, HostService.class)
                             .setAction(HostService.ACTION_START);
@@ -134,7 +163,7 @@ public class MainActivity extends Activity {
 
         grant = new Button(this);
         grant.setAllCaps(false);
-        grant.setText("授权访问全部文件");
+        grant.setText(R.string.btn_grant);
         grant.setTextSize(14);
         grant.setTextColor(TXT);
         grant.setBackground(round(0xFFE9EEF5, 10));
@@ -150,7 +179,7 @@ public class MainActivity extends Activity {
 
         Button open = new Button(this);
         open.setAllCaps(false);
-        open.setText("在这台手机上打开");
+        open.setText(R.string.btn_open);
         open.setTextSize(14);
         open.setTextColor(TXT);
         open.setBackground(round(0xFFE9EEF5, 10));
@@ -158,14 +187,16 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 if (!HostService.running()) {
-                    Toast.makeText(MainActivity.this, "先启动服务", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, R.string.toast_start_first,
+                            Toast.LENGTH_SHORT).show();
                     return;
                 }
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW,
                             Uri.parse("http://127.0.0.1:" + HostService.PORT + "/")));
                 } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "没有浏览器能打开", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, R.string.toast_no_browser,
+                            Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -173,15 +204,11 @@ public class MainActivity extends Activity {
         olp.topMargin = dp(8);
         col.addView(open, olp);
 
-        TextView tips = text(
-                "没有密码，同一个 Wi-Fi 里的人都能打开——别把手机放到公网上。\n"
-                        + "上传、下载、ZIP 打包、改名、删除、新建文件夹都在网页里；"
-                        + "手机上这个界面只负责开关。",
-                12, SUB);
+        TextView tips = text(getString(R.string.tips), 12, SUB);
         tips.setPadding(0, dp(16), 0, dp(14));
         col.addView(tips);
 
-        TextView logTitle = text("最近日志", 12, SUB);
+        TextView logTitle = text(getString(R.string.log_title), 12, SUB);
         logTitle.setTypeface(Typeface.DEFAULT_BOLD);
         col.addView(logTitle);
 
@@ -207,22 +234,63 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    /** 语言：跟随系统 / 中文 / English。选了就立刻重建界面，并让网页端换语言。 */
+    private void pickLang() {
+        final String[] modes = {Lang.AUTO, Lang.ZH, Lang.EN};
+        String[] labels = {
+                getString(R.string.lang_auto),
+                getString(R.string.lang_zh),
+                getString(R.string.lang_en)};
+        int cur = 0;
+        String m = Lang.mode(this);
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i].equals(m)) {
+                cur = i;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.lang_title)
+                .setSingleChoiceItems(labels, cur, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        d.dismiss();
+                        Lang.set(MainActivity.this, modes[which]);
+                        applyLang();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void applyLang() {
+        if (HostService.running()) {
+            startService(new Intent(this, HostService.class).setAction(HostService.ACTION_STOP));
+            Intent i = new Intent(this, HostService.class).setAction(HostService.ACTION_START);
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(i);
+            } else {
+                startService(i);
+            }
+        }
+        recreate();
+    }
+
     private void refresh() {
         boolean on = HostService.running();
         String err = HostService.error;
-        status.setText(on ? "● 已开启" : (err == null ? "○ 未开启" : "○ 启动失败"));
+        status.setText(on ? R.string.state_on
+                : (err == null ? R.string.state_off : R.string.state_failed));
         status.setTextColor(on ? 0xFF1E8E4E : (err == null ? SUB : 0xFFC0392B));
-        toggle.setText(on ? "停止服务" : "启动服务");
+        toggle.setText(on ? R.string.btn_stop : R.string.btn_start);
         toggle.setBackground(round(on ? 0xFFC0392B : BLUE, 10));
-        hint.setText(on
-                ? "同一个 Wi-Fi 下，在电脑浏览器里打开下面的地址"
-                : (err == null ? "点按钮启动，然后把地址发到电脑或平板上" : err));
+        hint.setText(on ? getString(R.string.hint_running)
+                : (err == null ? getString(R.string.hint_off) : err));
 
         addrs.removeAllViews();
         if (on) {
             List<Net.Ep> eps = Net.eps();
             if (eps.isEmpty()) {
-                TextView t = text("没有可用的局域网地址（连上 Wi-Fi 再试）", 13, 0xFFC0392B);
+                TextView t = text(getString(R.string.no_addr), 13, 0xFFC0392B);
                 addrs.addView(t);
             }
             for (Net.Ep ep : eps) {
@@ -234,7 +302,9 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         copy(url);
-                        Toast.makeText(MainActivity.this, "已复制 " + url, Toast.LENGTH_SHORT).show();
+                        Toast.makeText(MainActivity.this,
+                                getString(R.string.toast_copied, url),
+                                Toast.LENGTH_SHORT).show();
                     }
                 });
                 addrs.addView(t);
@@ -283,7 +353,7 @@ public class MainActivity extends Activity {
                 try {
                     startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
                 } catch (Exception e2) {
-                    Toast.makeText(this, "这个系统没有那个设置页", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, R.string.no_settings_page, Toast.LENGTH_LONG).show();
                 }
             }
             return;

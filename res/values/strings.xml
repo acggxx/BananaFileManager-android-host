@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 默认就是英文：系统语言是中文时自动走 values-zh。 -->
+<resources>
+    <string name="app_name">Banana File Manager · Host</string>
+    <string name="home_title">🍌 Banana File Manager · Host</string>
+    <string name="home_sub">Your phone is the server — open it in any browser on the same Wi-Fi</string>
+
+    <string name="state_on">● Running</string>
+    <string name="state_off">○ Not running</string>
+    <string name="state_failed">○ Failed to start</string>
+    <string name="hint_start">Tap the button below, then send the address to your computer or tablet</string>
+    <string name="hint_running">On the same Wi-Fi, open the address below in a browser</string>
+    <string name="hint_off">Tap the button to start, then send the address over</string>
+
+    <string name="btn_start">Start server</string>
+    <string name="btn_stop">Stop server</string>
+    <string name="btn_grant">Grant all-files access</string>
+    <string name="btn_open">Open on this phone</string>
+    <string name="btn_lang">🌐 English</string>
+
+    <string name="toast_stopped">Stopped</string>
+    <string name="toast_start_first">Start the server first</string>
+    <string name="toast_no_browser">No browser can open it</string>
+    <string name="toast_copied">Copied %1$s</string>
+    <string name="no_addr">No LAN address available (join a Wi-Fi first)</string>
+
+    <string name="tips">No password — anyone on the same Wi-Fi can open it, so never expose it to the internet.\nUpload, download, ZIP, rename, delete and new folders all live in the web page; this screen only switches it on.</string>
+    <string name="log_title">Recent log</string>
+
+    <string name="lang_title">Language</string>
+    <string name="lang_auto">Follow system</string>
+    <string name="lang_zh">中文</string>
+    <string name="lang_en">English</string>
+    <string name="no_settings_page">This system has no such settings page</string>
+
+    <string name="notif_channel">File service</string>
+    <string name="notif_channel_desc">Shown while the file server is running on this phone</string>
+    <string name="notif_title_on">File service is on</string>
+    <string name="notif_title_starting">Starting…</string>
+    <string name="notif_title_failed">Failed to start</string>
+    <string name="notif_text_on">http://%1$s:%2$d/  ·  %3$d roots</string>
+    <string name="notif_preparing">Preparing the port</string>
+    <string name="notif_stop">Stop</string>
+    <string name="no_wifi">No Wi-Fi</string>
+    <string name="root_internal">Internal storage</string>
+    <string name="root_sd">SD card %1$s</string>
+    <string name="root_app">App folder</string>
+</resources>

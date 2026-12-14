@@ -5,11 +5,15 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
@@ -39,6 +43,11 @@ public class HostService extends Service {
         while (lines.size() > 40) {
             lines.remove(lines.size() - 1);
         }
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Lang.wrap(base));
     }
 
     @Override
@@ -75,19 +84,61 @@ public class HostService extends Service {
             return;
         }
         try {
-            FileServer s = new FileServer(Roots.list(this), PORT, new FileServer.Log() {
+            loadPages();
+            Page.setLang(Lang.current(this));
+            List<Root> roots = Roots.list(this);
+            if (roots.isEmpty()) {
+                Root fb = Roots.fallback(this);
+                if (fb != null) {
+                    roots.add(fb);
+                }
+            }
+            FileServer s = new FileServer(roots, PORT, new FileServer.Log() {
                 @Override
                 public void line(String msg) {
                     note(msg);
                 }
             });
+            s.addrs(new FileServer.AddrSource() {
+                @Override
+                public List<String> get() {
+                    return Net.ipv4();
+                }
+            });
             s.start();
             server = s;
             error = null;
-            note("服务已启动，端口 " + PORT);
+            note(Page.m("服务已启动，端口 ", "server started on port ") + PORT);
         } catch (Exception e) {
             error = e.toString();
-            note("启动失败：" + e);
+            note(Page.m("启动失败：", "failed to start: ") + e);
+        }
+    }
+
+    /** 两套页面模板都在 APK 里，先生成页面时才用哪一套。 */
+    private void loadPages() {
+        if (Page.ready()) {
+            return;
+        }
+        try {
+            Page.setTemplates(readAsset("page-zh.html"), readAsset("page-en.html"));
+        } catch (IOException e) {
+            note(Page.m("页面模板读取失败：", "failed to read the page templates: ") + e);
+        }
+    }
+
+    private String readAsset(String name) throws IOException {
+        InputStream in = getAssets().open(name);
+        try {
+            ByteArrayOutputStream b = new ByteArrayOutputStream(72 * 1024);
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                b.write(buf, 0, n);
+            }
+            return new String(b.toByteArray(), "UTF-8");
+        } finally {
+            in.close();
         }
     }
 
@@ -95,7 +146,7 @@ public class HostService extends Service {
         FileServer s = server;
         if (s != null) {
             s.stop();
-            note("服务已停止");
+            note(Page.m("服务已停止", "server stopped"));
         }
         server = null;
     }
@@ -109,20 +160,23 @@ public class HostService extends Service {
             return;
         }
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            NotificationChannel c = new NotificationChannel(CHANNEL, "文件服务",
+            NotificationChannel c = new NotificationChannel(CHANNEL,
+                    getString(R.string.notif_channel),
                     NotificationManager.IMPORTANCE_LOW);
-            c.setDescription("手机上的文件服务在运行时显示");
+            c.setDescription(getString(R.string.notif_channel_desc));
             nm.createNotificationChannel(c);
         }
     }
 
     private Notification notification() {
         List<String> ips = Net.ipv4();
-        String ip = ips.isEmpty() ? "没有 Wi-Fi" : ips.get(0);
-        String title = running() ? "文件服务已开启" : (error == null ? "正在启动…" : "启动失败");
+        String ip = ips.isEmpty() ? getString(R.string.no_wifi) : ips.get(0);
+        String title = running() ? getString(R.string.notif_title_on)
+                : (error == null ? getString(R.string.notif_title_starting)
+                : getString(R.string.notif_title_failed));
         String text = running()
-                ? "http://" + ip + ":" + PORT + "/  ·  " + Roots.list(this).size() + " 个根目录"
-                : (error == null ? "正在准备端口" : error);
+                ? getString(R.string.notif_text_on, ip, PORT, Roots.list(this).size())
+                : (error == null ? getString(R.string.notif_preparing) : error);
 
         Intent open = new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -138,7 +192,8 @@ public class HostService extends Service {
                 .setSmallIcon(android.R.drawable.stat_sys_upload_done)
                 .setOngoing(true)
                 .setContentIntent(pi)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "停止", ps);
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel,
+                        getString(R.string.notif_stop), ps);
         return b.build();
     }
 
