@@ -409,7 +409,7 @@ final class Page {
      */
     private static String inject(String html) {
         boolean en = "en".equals(LANG);
-        String patch = (en ? AWAKE_EN : AWAKE_ZH) + QR_CSS + (en ? QR_EN : QR_ZH);
+        String patch = (en ? AWAKE_EN : AWAKE_ZH) + QR_CSS + (en ? QR_EN : QR_ZH) + DESK_CSS;
         int i = html.lastIndexOf("</body>");
         if (i < 0) {
             i = html.lastIndexOf("</html>");
@@ -419,6 +419,42 @@ final class Page {
         }
         return html.substring(0, i) + patch + html.substring(i);
     }
+
+    /**
+     * 横着拿就看电脑版：手机那套卡片样式是给竖屏一列塞下的，掌机 / 手机横过来时
+     * 一屏只能看到四五个文件。这里不换视口（换了会整页缩小或横向滚动），只把
+     * 卡片布局改回表格：一行一个文件，操作还在最右边。
+     */
+    private static final String DESK_CSS = String.join("\n",
+            "<style>/* bfm-desk-view：横屏一行一个文件 */",
+            "@media (max-width:760px) and (orientation:landscape) and (max-height:560px){",
+            " body{font-size:14px}",
+            " main{display:flex;flex-direction:column;margin:10px auto 20px;padding:0 12px}",
+            " main>*{flex:0 0 auto}",
+            " main>table{display:table;width:100%;background:#fff;box-shadow:0 1px 3px #0001;border-radius:8px}",
+            " main>table thead{display:table-header-group}",
+            " main>table tbody{display:table-row-group}",
+            " main>table tr{display:table-row;background:transparent;border:0;border-radius:0;padding:0;margin:0}",
+            " main>table td{display:table-cell;border:0;border-bottom:1px solid #eef0f3;padding:7px 10px;",
+            "  font-size:13px;line-height:1.35;word-break:normal;margin:0}",
+            " main>table td.size,main>table td.date{display:table-cell;font-size:12.5px;color:#777;margin:0;",
+            "  white-space:nowrap}",
+            " main>table td.ops{display:table-cell;text-align:right;white-space:nowrap;margin:0}",
+            " main>table td.ops button,main>table td.ops a.btn{display:inline-block;min-height:0;padding:3px 8px;",
+            "  margin:0 0 0 4px;font-size:12px;line-height:18px;border-radius:4px}",
+            " #mbar{display:none}",
+            " .upbtns{display:contents}",
+            " header{position:static;padding:8px 12px}",
+            " .bar{margin:8px 0;gap:6px}",
+            " .bar input,.bar button{padding:6px 10px;font-size:13px;min-height:0;border-radius:6px}",
+            " #sq{font-size:13.5px;padding:6px 10px}",
+            " .share{order:9;display:flex;align-items:center;flex-wrap:wrap;gap:8px;",
+            "  padding:8px 12px;margin:14px 0 0}",
+            " .share br,.share b,.share .hint{display:none}",
+            " .share .bfmqr-line{margin:0}",
+            "}",
+            "html.dark main>table{background:#1a212a}",
+            "</style>");
 
     /** 扫码弹层：样式两份语言共用，文案各一份。图片来自主机端 /qr.png。 */
     private static final String QR_CSS = String.join("\n",
