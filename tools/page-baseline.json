@@ -1,0 +1,35 @@
+{
+  "note": "assets/page-*.html 是 BananaFileManager 2.1.1 的 tpl 原样导出。这个文件记的是它们的指纹：改了页面就会和这里对不上，改动必须是故意的。",
+  "source": {
+    "repo": "acggxx/BananaFileManager",
+    "branch": "main",
+    "commit": "0540ad1c261bf759460bbde937e71a1b8ba7a576",
+    "date": "2026-12-13",
+    "version": "2.1.1",
+    "files": [
+      "BananaFileManager-zh/BananaFileManager.py",
+      "BananaFileManager-en/BananaFileManager.py"
+    ]
+  },
+  "placeholders": [
+    "@@CRUMBS@@",
+    "@@MAXUP@@",
+    "@@MSG@@",
+    "@@PATHJS@@",
+    "@@ROOTJS@@",
+    "@@ROOTS2@@",
+    "@@ROOTS@@",
+    "@@ROWS@@",
+    "@@SHARE@@"
+  ],
+  "pages": {
+    "assets/page-zh.html": {
+      "sha256": "4ececcd5d1e400dafd6858480c9db5f1c9a3341b339fa60c401e1b5a3be8a17c",
+      "bytes": 70886
+    },
+    "assets/page-en.html": {
+      "sha256": "80cd1e0ac5d7b2ab4c2e0682214654f013945cae54bd12f096d049b2db6ba92b",
+      "bytes": 70414
+    }
+  }
+}

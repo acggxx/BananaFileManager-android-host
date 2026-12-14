@@ -7,14 +7,18 @@
 一个 APK，内置一个纯 Java 标准库写的 HTTP 服务器，不需要 Termux、不需要 root、不需要电脑。
 
 **网页端和主线（掌机版 2.1.1）是同一份页面**：`assets/page-zh.html` / `page-en.html` 就是
-`BananaFileManager-{zh,en}/BananaFileManager.py` 里的那个 `tpl` 原样导出的，占位符一致，
-服务端接口也照着 Python 那边一一补齐，所以打开看到的列表、排序、多选、搜索、断点续传、
-上传进度和掌机上没有区别。
+`BananaFileManager-{zh,en}/BananaFileManager.py` 里的那个 `tpl` 原样导出的（2.1.1，导出时
+主线在 `0540ad1`），占位符一致，服务端接口也照着 Python 那边一一补齐，所以打开看到的列表、
+排序、多选、搜索、断点续传、上传进度和掌机上没有区别。
+
+从 2026-12 起这个仓库是**独立**的：两份页面冻结在这里，指纹记在
+`tools/page-baseline.json`，构建不再去读 Python 那边的文件。上游主线（掌机版）怎么改，
+这里都不会跟着漂——要跟进新页面就手动重新导出一次，顺手改基线里的来源提交。
 
 ## 装
 
 ```sh
-sh android-host/build.sh          # 产出 android-host/build/BananaFileManager-2.1.1-android-host.apk
+sh build.sh                       # 产出 build/BananaFileManager-2.1.1-android-host.apk
 ```
 
 把 APK 传到手机上装（第一次要允许"安装未知来源应用"）。约 125 KB（两份页面模板占了大部分）。
@@ -52,7 +56,7 @@ TF 卡的路径不是靠遍历 `/storage` 猜的：那个目录是 `drwx--x---`�
 - 浏览器自己支持 Wake Lock（https 或 localhost）时，访问端屏幕也一起保持常亮，
   两边都保。
 
-`android-host/assets/page-*.html` 仍然和主线**逐字节一致**（`check-pages.py` 会验），
+`assets/page-*.html` 仍然和主线 2.1.1 **逐字节一致**（`tools/check-pages.py` 验指纹），
 补丁是渲染时在 `</body>` 前注入的，不改模板。
 
 ## 语言
@@ -102,48 +106,53 @@ App 右上角那个 `🌐 中文 / English` 可以手动切：打开后选「跟
 ## 代码结构
 
 ```
-android-host/
-  AndroidManifest.xml
-  res/values/strings.xml        英文（默认）
-  res/values-zh/strings.xml     中文
-  assets/page-zh.html           网页模板（= 主线 zh 的 tpl）
-  assets/page-en.html           网页模板（= 主线 en 的 tpl）
-  src/com/banana/bfmhost/
-    MainActivity.java   界面：开关、地址、根目录状态、日志、语言选择
-    HostService.java    前台服务 + 通知，把服务器挂住，加载页面模板
-    FileServer.java     HTTP：/ /dl /dlzip /ls /search /mk /rn /del /cp /mv
-                        /upstart /upchunk /upart /updrop /awake（Range、流式 ZIP）
-    Page.java           把模板里的占位符填上（根、面包屑、行、分享地址），
-                        渲染时注入 /awake 补丁（模板本身保持与主线一致）
-    Lang.java           auto / zh / en，覆盖 configuration 让资源跟着变
-    Root.java           一个根
-    Roots.java          内部存储 / SD 卡（从 StorageManager 要卷，不遍历 /storage）
-    Awake.java          网页「防休眠」的主机端实现：CPU + Wi-Fi 锁，空闲自动放
-    Net.java            本机 IPv4（Wi-Fi 优先）
-  tools/check-pages.py  确认 assets 里的页面和 Python 里的 tpl 没有漂移
-  test/com/banana/bfmhost/Test.java   桌面 JVM 上跑同一份服务器
-  build.sh              aapt + javac + d8 + zipalign + apksigner
+AndroidManifest.xml
+build.sh                        aapt + javac + d8 + zipalign + apksigner
+res/values/strings.xml          英文（默认）
+res/values-zh/strings.xml       中文
+assets/page-zh.html             网页模板（= 主线 zh 的 tpl，冻结）
+assets/page-en.html             网页模板（= 主线 en 的 tpl，冻结）
+src/com/banana/bfmhost/
+  MainActivity.java   界面：开关、地址、根目录状态、日志、语言选择
+  HostService.java    前台服务 + 通知，把服务器挂住，加载页面模板
+  FileServer.java     HTTP：/ /dl /dlzip /ls /search /mk /rn /del /cp /mv
+                      /upstart /upchunk /upart /updrop /awake（Range、流式 ZIP）
+  Page.java           把模板里的占位符填上（根、面包屑、行、分享地址），
+                      渲染时注入 /awake 补丁（模板本身保持不改）
+  Lang.java           auto / zh / en，覆盖 configuration 让资源跟着变
+  Root.java           一个根
+  Roots.java          内部存储 / SD 卡（从 StorageManager 要卷，不遍历 /storage）
+  Awake.java          网页「防休眠」的主机端实现：CPU + Wi-Fi 锁，空闲自动放
+  Net.java            本机 IPv4（Wi-Fi 优先）
+tools/check-pages.py            核对两份页面没被改动（指纹在 page-baseline.json）
+tools/page-baseline.json        页面指纹 + 来源提交
+test/com/banana/bfmhost/Test.java   桌面 JVM 上跑同一份服务器
 ```
 
-## 页面同源校验
 
-页面只有一份源头（Python 那边），这边是导出件。改完主线页面要重新导出，或者跑一下：
+## 页面校验
+
+页面在这个仓库里是冻结件（2.1.1 的原样导出），指纹写在 `tools/page-baseline.json`
+（sha256 + 字节数 + 占位符清单 + 来源提交）。跑一下就知道有没有被顺手改动：
 
 ```sh
-python android-host/tools/check-pages.py
-# 一致: android-host/assets/page-zh.html
-# 一致: android-host/assets/page-en.html
+python tools/check-pages.py
+# 一致: assets/page-en.html  (70414 字节, 80cd1e0ac5d7)
+# 一致: assets/page-zh.html  (70886 字节, 4ececcd5d1e4)
 ```
+
+有意改动（比如从上游重新导出新版页面）之后，把基线里的 `source.commit` 改成那份
+Python 的提交，再跑 `python tools/check-pages.py --update` 认下来。
 
 ## 构建
 
 需要 JDK 17 和 Android SDK（build-tools 34、platform android-34），不用 Gradle：
 
 ```sh
-ANDROID_SDK=/path/to/sdk JAVA_HOME=/path/to/jdk-17 sh android-host/build.sh
+ANDROID_SDK=/path/to/sdk JAVA_HOME=/path/to/jdk-17 sh build.sh
 ```
 
-签名用的是自签密钥 `android-host/bfm-host.jks`（第一次构建自动生成，密码 `banana123456`）。
+签名用的是自签密钥 `bfm-host.jks`（第一次构建自动生成，密码 `banana123456`）。
 **这个文件别丢**：丢了以后新 APK 和手机上那个签名不同，得先卸载再装，App 数据（如果有）会没。
 `.gitignore` 里已经把它排除了。
 
@@ -152,7 +161,6 @@ ANDROID_SDK=/path/to/sdk JAVA_HOME=/path/to/jdk-17 sh android-host/build.sh
 `test/` 里那个 `Test` 可以在电脑上把同一个 `FileServer` 跑起来（不碰 Android API）：
 
 ```sh
-cd android-host
 javac -encoding UTF-8 -d /tmp/out src/com/banana/bfmhost/{Root,Page,FileServer}.java \
       test/com/banana/bfmhost/Test.java
 java -cp /tmp/out com.banana.bfmhost.Test /tmp/bfmshare 8090 zh   # 端口、zh 或 en 自己换

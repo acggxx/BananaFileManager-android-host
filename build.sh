@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # 不用 Gradle：aapt 编资源 + javac 编代码 + d8 转 dex + apksigner 签名。
-#   sh android-host/build.sh
+#   sh build.sh
 # 需要 JDK 17 和 Android SDK（build-tools 34、platform android-34），
 # 路径可以用 ANDROID_SDK / JAVA_HOME 覆盖。
 set -e
 cd "$(dirname "$0")"
 
-SDK="${ANDROID_SDK:-D:/WOKEBUDDY/tools/sdk}"
+SDK="${ANDROID_SDK:-${ANDROID_HOME:-D:/WOKEBUDDY/tools/sdk}}"
 BT="$SDK/build-tools/34.0.0"
 AJ="$SDK/platforms/android-34/android.jar"
 JAVA="${JAVA_HOME:-D:/WOKEBUDDY/tools/jdk-17.0.2}"
