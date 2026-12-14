@@ -105,6 +105,24 @@ public class HostService extends Service {
                     return Net.ipv4();
                 }
             });
+            s.awake(new FileServer.AwakeHost() {
+                @Override
+                public boolean set(boolean on) {
+                    boolean ok = Awake.set(HostService.this, on);
+                    if (on && ok) {
+                        note(Page.m("主机端防休眠已开：CPU 不睡、WiFi 不掉",
+                                "host awake: CPU and Wi-Fi stay up"));
+                    } else if (on) {
+                        note(Page.m("主机端防休眠开不了（缺权限？）", "host awake failed (missing permission?)"));
+                    }
+                    return ok;
+                }
+
+                @Override
+                public boolean enabled() {
+                    return Awake.enabled();
+                }
+            });
             s.start();
             server = s;
             error = null;
@@ -143,6 +161,7 @@ public class HostService extends Service {
     }
 
     private void stopServer() {
+        Awake.release();
         FileServer s = server;
         if (s != null) {
             s.stop();

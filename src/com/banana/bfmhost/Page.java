@@ -389,7 +389,7 @@ final class Page {
                 + "<br>" + addrHtml
                 + "<div class=\"hint\">" + tx.shareHint + "</div></div>";
 
-        return tpl.replace("@@ROOTS@@", rootsHtml.toString())
+        return inject(tpl.replace("@@ROOTS@@", rootsHtml.toString())
                 .replace("@@ROOTS2@@", rootsHtml.toString())
                 .replace("@@CRUMBS@@", crumbs.toString())
                 .replace("@@MSG@@", msgHtml)
@@ -397,8 +397,143 @@ final class Page {
                 .replace("@@MAXUP@@", maxUp)
                 .replace("@@SHARE@@", share)
                 .replace("@@ROOTJS@@", jsonString(rootKey))
-                .replace("@@PATHJS@@", jsonString(rel));
+                .replace("@@PATHJS@@", jsonString(rel)));
     }
+
+    /**
+     * 模板保持和主线一模一样（tools/check-pages.py 会比对），但主机端多一条能力：
+     * 明文 http 页面拿不到浏览器 Wake Lock，开关在页面上只是「受限」。
+     * 这里补一段脚本，把开关改发到 /awake，由手机自己拿 CPU / Wi-Fi 锁顶上。
+     */
+    private static String inject(String html) {
+        String patch = "en".equals(LANG) ? AWAKE_EN : AWAKE_ZH;
+        int i = html.lastIndexOf("</body>");
+        if (i < 0) {
+            i = html.lastIndexOf("</html>");
+        }
+        if (i < 0) {
+            return html + patch;
+        }
+        return html.substring(0, i) + patch + html.substring(i);
+    }
+
+    private static final String AWAKE_ZH = String.join("\n",
+            "<script>/* bfm-awake-host：开关落到手机（主机端） */",
+            "(function(){",
+            " if(typeof awakeHold!=='function'||typeof AW==='undefined'||!AW)return;",
+            " var origHold=awakeHold,hostOn=false;",
+            " function api(q){return fetch('/awake?'+q,{cache:'no-store'}).then(function(r){",
+            "  return r.json().then(function(j){",
+            "   if(!r.ok||!j||!j.ok)throw new Error((j&&j.error)||('HTTP '+r.status));",
+            "   return j})})}",
+            " renderAwake=function(){",
+            "  var b=document.getElementById('wk');if(!b)return;",
+            "  var h=AW.on&&AW.why==='host';",
+            "  b.textContent=AW.on?(h?'☕ 防休眠：开（主机端）':(AW.lock?'☕ 防休眠：开':'☕ 防休眠：开（受限）')):'☕ 防休眠：关';",
+            "  b.classList.remove('on');b.classList.remove('onwarn');",
+            "  if(AW.on)b.classList.add(AW.lock?'on':'onwarn');",
+            "  b.title=!AW.on",
+            "   ?'不让手机（主机端）和这台设备空闲休眠；10 分钟没有上传或文件操作会自动关掉'",
+            "   :(h?'手机已经在防休眠：CPU 不睡、Wi-Fi 不掉，关掉屏幕服务也照跑；10 分钟没有上传或文件操作会自动关（这台设备要长亮请自己保持屏幕）'",
+            "     :(AW.lock?'正在阻止这台设备休眠；10 分钟没有上传或文件操作会自动关掉'",
+            "       :'开关是开的，但这个地址浏览器不允许阻止休眠（http 明文页面的限制）；换成 https 地址打开才能真正生效'));",
+            " };",
+            " awakeHold=function(){",
+            "  if(!AW.on)return;",
+            "  var screen=null,gotScreen=false,wantScreen=!!(navigator.wakeLock&&navigator.wakeLock.request);",
+            "  function screenOn(){",
+            "   if(!wantScreen||gotScreen)return;",
+            "   navigator.wakeLock.request('screen').then(function(l){",
+            "    gotScreen=true;screen=l;",
+            "    l.addEventListener('release',function(){gotScreen=false;screen=null;",
+            "     if(AW.on)setTimeout(awakeHold,600)});",
+            "   }).catch(function(){});",
+            "  }",
+            "  api('on=1').then(function(){",
+            "   hostOn=true;",
+            "   AW.lock={release:function(){",
+            "    var was=hostOn||gotScreen;hostOn=false;",
+            "    try{if(screen)screen.release()}catch(e){}",
+            "    screen=null;gotScreen=false;",
+            "    if(was)api('on=0').catch(function(){});",
+            "   }};",
+            "   AW.why='host';renderAwake();",
+            "   st('防休眠已打开：手机不睡、Wi-Fi 不掉，关屏服务也照跑；这台设备的屏幕也尽量保持常亮（10 分钟没有上传或文件操作会自动关）');",
+            "   screenOn();",
+            "  }).catch(function(e){",
+            "   if(wantScreen){origHold();return}",
+            "   AW.lock=null;AW.why='denied';renderAwake();",
+            "   st('主机端没能开启防休眠：'+((e&&e.message)||e));",
+            "  });",
+            "  renderAwake();",
+            " };",
+            " setInterval(function(){if(AW.on&&AW.why==='host')api('on=1&hb=1').catch(function(){})},60000);",
+            " try{",
+            "  if(!(navigator.wakeLock&&navigator.wakeLock.request)&&localStorage.getItem(AWKEY)==='1'){",
+            "   AW.on=true;AW.last=Date.now();awakeHold();",
+            "  }",
+            " }catch(e){}",
+            "})();",
+            "</script>");
+
+    private static final String AWAKE_EN = String.join("\n",
+            "<script>/* bfm-awake-host: hand the switch to the phone */",
+            "(function(){",
+            " if(typeof awakeHold!=='function'||typeof AW==='undefined'||!AW)return;",
+            " var origHold=awakeHold,hostOn=false;",
+            " function api(q){return fetch('/awake?'+q,{cache:'no-store'}).then(function(r){",
+            "  return r.json().then(function(j){",
+            "   if(!r.ok||!j||!j.ok)throw new Error((j&&j.error)||('HTTP '+r.status));",
+            "   return j})})}",
+            " renderAwake=function(){",
+            "  var b=document.getElementById('wk');if(!b)return;",
+            "  var h=AW.on&&AW.why==='host';",
+            "  b.textContent=AW.on?(h?'☕ Awake: on (host)':(AW.lock?'☕ Awake: on':'☕ Awake: on (limited)')):'☕ Awake: off';",
+            "  b.classList.remove('on');b.classList.remove('onwarn');",
+            "  if(AW.on)b.classList.add(AW.lock?'on':'onwarn');",
+            "  b.title=!AW.on",
+            "   ?'Keep the phone (host) and this device from idle-sleeping; turns itself off after 10 min without uploads or file actions'",
+            "   :(h?'The phone stays awake: CPU and Wi-Fi are held up, the server keeps running with the screen off; auto-off after 10 min idle (keep this device screen on yourself if you need it)'",
+            "     :(AW.lock?'Keeping this device from sleeping; auto-off after 10 min without uploads or file actions'",
+            "       :'The switch is on, but this address is not a secure context, so the browser will not hold a wake lock; use an https address for that'));",
+            " };",
+            " awakeHold=function(){",
+            "  if(!AW.on)return;",
+            "  var screen=null,gotScreen=false,wantScreen=!!(navigator.wakeLock&&navigator.wakeLock.request);",
+            "  function screenOn(){",
+            "   if(!wantScreen||gotScreen)return;",
+            "   navigator.wakeLock.request('screen').then(function(l){",
+            "    gotScreen=true;screen=l;",
+            "    l.addEventListener('release',function(){gotScreen=false;screen=null;",
+            "     if(AW.on)setTimeout(awakeHold,600)});",
+            "   }).catch(function(){});",
+            "  }",
+            "  api('on=1').then(function(){",
+            "   hostOn=true;",
+            "   AW.lock={release:function(){",
+            "    var was=hostOn||gotScreen;hostOn=false;",
+            "    try{if(screen)screen.release()}catch(e){}",
+            "    screen=null;gotScreen=false;",
+            "    if(was)api('on=0').catch(function(){});",
+            "   }};",
+            "   AW.why='host';renderAwake();",
+            "   st('Awake on: the phone stays up and its Wi-Fi holds, so the server keeps running with the screen off; this device also tries to stay lit (auto-off after 10 min idle)');",
+            "   screenOn();",
+            "  }).catch(function(e){",
+            "   if(wantScreen){origHold();return}",
+            "   AW.lock=null;AW.why='denied';renderAwake();",
+            "   st('The host could not go awake: '+((e&&e.message)||e));",
+            "  });",
+            "  renderAwake();",
+            " };",
+            " setInterval(function(){if(AW.on&&AW.why==='host')api('on=1&hb=1').catch(function(){})},60000);",
+            " try{",
+            "  if(!(navigator.wakeLock&&navigator.wakeLock.request)&&localStorage.getItem(AWKEY)==='1'){",
+            "   AW.on=true;AW.last=Date.now();awakeHold();",
+            "  }",
+            " }catch(e){}",
+            "})();",
+            "</script>");
 
     /** json.dumps 的字符串形式（够用就行：引号、反斜杠、控制字符）。 */
     static String jsonString(String s) {

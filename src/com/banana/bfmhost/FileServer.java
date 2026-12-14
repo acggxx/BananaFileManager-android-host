@@ -47,6 +47,16 @@ final class FileServer {
         List<String> get();
     }
 
+    /**
+     * 网页上的「☕ 防休眠」落到主机端（安卓那边是真 WakeLock；桌面测试没有）。
+     * 返回 false 表示这台机器给不了这个能力，页面会如实提示。
+     */
+    interface AwakeHost {
+        boolean set(boolean on);
+
+        boolean enabled();
+    }
+
     static final long MAX_UPLOAD = 4L * 1024 * 1024 * 1024;
     static final long CHUNK_MAX = 16L * 1024 * 1024;
     private static final Charset UTF8 = Charset.forName("UTF-8");
@@ -58,6 +68,7 @@ final class FileServer {
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private volatile int port;
     private volatile AddrSource addrs;
+    private volatile AwakeHost awake;
 
     FileServer(List<Root> roots, int port, Log log) {
         this.roots = roots;
@@ -67,6 +78,10 @@ final class FileServer {
 
     void addrs(AddrSource a) {
         this.addrs = a;
+    }
+
+    void awake(AwakeHost a) {
+        this.awake = a;
     }
 
     int port() {
@@ -486,6 +501,10 @@ final class FileServer {
                 }
                 if (path.equals("/updrop")) {
                     updrop(r, out);
+                    return;
+                }
+                if (path.equals("/awake")) {
+                    awake(r, out);
                     return;
                 }
                 if (path.equals("/favicon.ico")) {
@@ -1150,6 +1169,36 @@ final class FileServer {
             return;
         }
         json(out, 200, "{\"ok\":true,\"have\":" + have + ",\"done\":false}");
+    }
+
+    /**
+     * 页面上的「☕ 防休眠」：?on=1 开、?on=0 关、?hb=1 续期、不带参数只问状态。
+     * 主机端拿的是 CPU / Wi-Fi 锁，所以关掉浏览器后手机也能继续跑服务。
+     */
+    private void awake(Req r, OutputStream out) throws IOException {
+        AwakeHost a = awake;
+        if (a == null) {
+            fail(out, 501, Page.m("这台机器没有主机端可唤醒（桌面测试），页面上的防休眠只在手机上生效",
+                    "this host has no wake lock (desktop test); the switch only does something on the phone"));
+            return;
+        }
+        Map<String, String> p = r.params();
+        String want = p.get("on");
+        if (want == null) {
+            json(out, 200, "{\"ok\":true,\"on\":" + a.enabled() + "}");
+            return;
+        }
+        boolean on = "1".equals(want) || "true".equalsIgnoreCase(want) || "on".equalsIgnoreCase(want);
+        boolean now = a.set(on);
+        if (on && !now) {
+            fail(out, 500, Page.m("手机没给到唤醒锁（省电策略？）", "the phone refused a wake lock (battery saver?)"));
+            return;
+        }
+        if (!"hb".equals(p.get("hb"))) {
+            log.line(Page.m(on ? "防休眠：开（主机端不睡，WiFi 不断）" : "防休眠：关",
+                    on ? "awake: on (host keeps CPU and Wi-Fi up)" : "awake: off"));
+        }
+        json(out, 200, "{\"ok\":true,\"on\":" + now + "}");
     }
 
     private void upart(Req r, OutputStream out) throws IOException, BadPath {

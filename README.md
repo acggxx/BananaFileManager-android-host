@@ -32,6 +32,29 @@ sh android-host/build.sh          # 产出 android-host/build/BananaFileManager-
 根目录只有 **内部存储** 和（插了卡才有的）**SD 卡**——App 自己的沙箱目录不上列表，
 只有在完全没有可读的卡时才会拿它兜底。
 
+TF 卡的路径不是靠遍历 `/storage` 猜的：那个目录是 `drwx--x---`（`everybody` 组只有进入
+权限），普通 App `listFiles()` 常常直接拿到 `null`，所以老写法在多数机器上根本看不到卡。
+现在改成从系统要：`getExternalFilesDirs()` 里每个卷的 app 目录往上退到卷根
+（`/storage/XXXX-XXXX`），再问 `StorageManager` 的 `StorageVolume.getDirectory()`（API 30+），
+最后才用遍历兜底老设备。插卡 / 拔卡后重开 App（或重进网页）根列表就更新。
+
+## 防休眠
+
+网页头部那个 `☕ 防休眠` 在手机上**真的有用**，不是摆设：
+
+- 明文 http 地址不是安全上下文，浏览器不给页面 Wake Lock，所以主线页面在 http 下点开关
+  只会显示「受限」——对掌机 / 电脑访问手机这个场景就是废的。
+- 这个 App 把它落到主机端：页面补丁把开关发到 `/awake`，手机自己拿
+  `PARTIAL_WAKE_LOCK`（CPU 不睡，屏幕照常关）+ `WifiLock`（Wi-Fi 不被省电掐掉），
+  所以关屏、切后台服务都还在跑。
+- 页面每 60 秒续一次心跳；10 分钟没有上传 / 文件操作，页面会自己关，服务端另外有
+  12 分钟空闲兜底和 30 分钟的锁超时，忘了关也不会一直耗电。
+- 浏览器自己支持 Wake Lock（https 或 localhost）时，访问端屏幕也一起保持常亮，
+  两边都保。
+
+`android-host/assets/page-*.html` 仍然和主线**逐字节一致**（`check-pages.py` 会验），
+补丁是渲染时在 `</body>` 前注入的，不改模板。
+
 ## 语言
 
 中文和英文都在同一个 APK 里，默认**跟随系统**（系统是中文就中文，其它英文）。
@@ -58,6 +81,7 @@ App 右上角那个 `🌐 中文 / English` 可以手动切：打开后选「跟
 - `MANAGE_EXTERNAL_STORAGE`——读写整机存储（内部存储、SD 卡）。这是"文件管理器"类
   App 的标准做法，Google Play 上架需要单独申请，自己装不受限。
 - `INTERNET` / `ACCESS_NETWORK_STATE` / `ACCESS_WIFI_STATE`——监听端口、列出本机地址。
+- `WAKE_LOCK`——网页上的「☕ 防休眠」：CPU 不睡 + Wi-Fi 高性能锁（见上面那节）。
 - `FOREGROUND_SERVICE` (+`DATA_SYNC`)、`POST_NOTIFICATIONS`——服务常驻和那条通知。
 
 ## 安全
@@ -88,11 +112,13 @@ android-host/
     MainActivity.java   界面：开关、地址、根目录状态、日志、语言选择
     HostService.java    前台服务 + 通知，把服务器挂住，加载页面模板
     FileServer.java     HTTP：/ /dl /dlzip /ls /search /mk /rn /del /cp /mv
-                        /upstart /upchunk /upart /updrop（Range、流式 ZIP）
-    Page.java           把模板里的占位符填上（根、面包屑、行、分享地址）
+                        /upstart /upchunk /upart /updrop /awake（Range、流式 ZIP）
+    Page.java           把模板里的占位符填上（根、面包屑、行、分享地址），
+                        渲染时注入 /awake 补丁（模板本身保持与主线一致）
     Lang.java           auto / zh / en，覆盖 configuration 让资源跟着变
     Root.java           一个根
-    Roots.java          内部存储 / SD 卡（App 目录只在没有别的根时兜底）
+    Roots.java          内部存储 / SD 卡（从 StorageManager 要卷，不遍历 /storage）
+    Awake.java          网页「防休眠」的主机端实现：CPU + Wi-Fi 锁，空闲自动放
     Net.java            本机 IPv4（Wi-Fi 优先）
   tools/check-pages.py  确认 assets 里的页面和 Python 里的 tpl 没有漂移
   test/com/banana/bfmhost/Test.java   桌面 JVM 上跑同一份服务器
