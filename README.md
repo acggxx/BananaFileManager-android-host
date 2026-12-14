@@ -32,8 +32,22 @@ sh build.sh                       # 产出 build/BananaFileManager-2.1.1-android
 2. 点 **启动服务**。通知栏会出现一条"文件服务已开启"，一直挂着——切后台、锁屏都不断。
 3. 界面上会列出地址，例如 `http://192.168.1.23:8080/`，点一下复制。电脑或平板在同一个
    Wi-Fi 里打开就行。
+4. 地址下面就是**二维码**：另一台设备直接扫，不用手输 IP（点二维码也能复制地址）。
+   网页里地址栏后面那个「📱 扫码连接」弹的是同一张码，由主机端 `/qr.png` 现画。
 
 通知栏那条通知上的"停止"、或 App 里的"停止服务"都能关掉服务器。
+
+## 扫码
+
+二维码是自己算的（`src/com/banana/bfmhost/Qr.java`，字节模式、纠错 L、版本 1～5），
+没有引第三方库，也不用联网：
+
+- App 首页：服务起来后把第一个局域网地址画在卡片里，地址变了才重画（界面每 1.5 秒刷新，
+  不会每次都解码一张图）。
+- 网页：`/qr.png?u=<地址>&s=<每模块像素>`，不带 `u` 就用本机第一个地址；页面上的弹层
+  把当前访问地址（`location.origin + "/"`）带上来，所以从 https 页面打开的码就是 https。
+- 地址最长 106 字节（`http://` + 15 位 IP + 端口足够）；超了接口回 400，App 里就不显示码。
+- 扫出来的就是页面地址，扫完直接进文件列表，没有中转页。
 
 根目录只有 **内部存储** 和（插了卡才有的）**SD 卡**——App 自己的沙箱目录不上列表，
 只有在完全没有可读的卡时才会拿它兜底。
@@ -118,9 +132,10 @@ src/com/banana/bfmhost/
   MainActivity.java   界面：开关、地址、根目录状态、日志、语言选择
   HostService.java    前台服务 + 通知，把服务器挂住，加载页面模板
   FileServer.java     HTTP：/ /dl /dlzip /ls /search /mk /rn /del /cp /mv
-                      /upstart /upchunk /upart /updrop /awake（Range、流式 ZIP）
-  Page.java           把模板里的占位符填上（根、面包屑、行、分享地址），
-                      渲染时注入 /awake 补丁（模板本身保持不改）
+                      /upstart /upchunk /upart /updrop /awake /qr.png（Range、流式 ZIP）
+  Qr.java             纯 Java 二维码（矩阵 + PNG），不依赖 Android，桌面可测
+  Page.java           把模板里的占位符填上（根、面包屑、行、分享地址 + 扫码入口），
+                      渲染时注入 /awake 补丁和扫码弹层（模板本身保持不改）
   Lang.java           auto / zh / en，覆盖 configuration 让资源跟着变
   Root.java           一个根
   Roots.java          内部存储 / SD 卡（从 StorageManager 要卷，不遍历 /storage）
@@ -163,13 +178,13 @@ ANDROID_SDK=/path/to/sdk JAVA_HOME=/path/to/jdk-17 sh build.sh
 `test/` 里那个 `Test` 可以在电脑上把同一个 `FileServer` 跑起来（不碰 Android API）：
 
 ```sh
-javac -encoding UTF-8 -d /tmp/out src/com/banana/bfmhost/{Root,Page,FileServer}.java \
+javac -encoding UTF-8 -d /tmp/out src/com/banana/bfmhost/{Root,Qr,Page,FileServer}.java \
       test/com/banana/bfmhost/Test.java
 java -cp /tmp/out com.banana.bfmhost.Test /tmp/bfmshare 8090 zh   # 端口、zh 或 en 自己换
 ```
 
 然后 curl 打 `/`、`/dl`、`/dlzip`、`/ls`、`/search`、`/mk`、`/rn`、`/del`、`/cp`、`/mv`、
-`/upstart` + `/upchunk`、`/upart`、`/updrop`，行为和在手机上一致。
+`/upstart` + `/upchunk`、`/upart`、`/updrop`、`/qr.png`，行为和在手机上一致。
 
 这一版在桌面验过的：中文 / 英文两套页面渲染（无另一种语言的残留）、目录与子目录、
 `/ls` 快照、递归搜索、建/改/删/复制（重名自动加序号）/移动、Range 206、

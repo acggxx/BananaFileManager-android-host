@@ -387,8 +387,9 @@ final class Page {
         }
         String share = "<div class=\"share\"><b>" + esc(tx.shareTitle) + "</b>" + esc(tx.shareSub)
                 + "<br>" + addrHtml
-                + "<div class=\"hint\">" + tx.shareHint + "</div></div>";
-
+                + "<div class=\"hint\">" + tx.shareHint + "</div>"
+                + "<div class=\"bfmqr-line\"><a class=\"addr\" href=\"#\" onclick=\"bfmQrOpen();return false\">"
+                + m("📱 扫码连接", "📱 Scan to connect") + "</a></div></div>";
         return inject(tpl.replace("@@ROOTS@@", rootsHtml.toString())
                 .replace("@@ROOTS2@@", rootsHtml.toString())
                 .replace("@@CRUMBS@@", crumbs.toString())
@@ -404,9 +405,11 @@ final class Page {
      * 模板保持和主线一模一样（tools/check-pages.py 会比对），但主机端多一条能力：
      * 明文 http 页面拿不到浏览器 Wake Lock，开关在页面上只是「受限」。
      * 这里补一段脚本，把开关改发到 /awake，由手机自己拿 CPU / Wi-Fi 锁顶上。
+     * 再加一个「扫码连接」弹层：图由主机端 /qr.png 现画，另一台设备扫一下就能打开。
      */
     private static String inject(String html) {
-        String patch = "en".equals(LANG) ? AWAKE_EN : AWAKE_ZH;
+        boolean en = "en".equals(LANG);
+        String patch = (en ? AWAKE_EN : AWAKE_ZH) + QR_CSS + (en ? QR_EN : QR_ZH);
         int i = html.lastIndexOf("</body>");
         if (i < 0) {
             i = html.lastIndexOf("</html>");
@@ -416,6 +419,83 @@ final class Page {
         }
         return html.substring(0, i) + patch + html.substring(i);
     }
+
+    /** 扫码弹层：样式两份语言共用，文案各一份。图片来自主机端 /qr.png。 */
+    private static final String QR_CSS = String.join("\n",
+            "<style>/* bfm-qr-host */",
+            "#bfmqr{position:fixed;inset:0;z-index:120;background:rgba(10,16,24,.58);display:none;",
+            " overflow:auto;-webkit-overflow-scrolling:touch;padding:12px}",
+            "#bfmqr.on{display:block}",
+            "#bfmqr .card{background:#fff;color:#222;border-radius:14px;padding:14px 14px 10px;",
+            " max-width:320px;margin:2.5vh auto 12px;text-align:center;box-shadow:0 12px 44px #0006}",
+            "#bfmqr .t{font-weight:600;font-size:15px;margin-bottom:8px}",
+            "#bfmqr img{display:block;width:auto;height:auto;max-width:100%;max-height:34vh;margin:0 auto;",
+            " border-radius:6px;image-rendering:pixelated}",
+            "#bfmqr .u{font:12px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:#3a7bd5;",
+            " word-break:break-all;margin-top:8px}",
+            "#bfmqr .h{font-size:12px;line-height:1.45;color:#5a6a7a;margin-top:4px}",
+            "#bfmqr button{margin-top:10px;padding:8px 20px;font-size:14px;border:1px solid #ccd2da;",
+            " border-radius:9px;background:#eef2f6;cursor:pointer}",
+            "html.dark #bfmqr .card{background:#1a212a;color:#dfe6ee}",
+            "html.dark #bfmqr .u{color:#a8cdf0}",
+            "html.dark #bfmqr .h{color:#8b9aab}",
+            "html.dark #bfmqr button{background:#232c37;border-color:#33404e;color:#dfe6ee}",
+            ".share .bfmqr-line{margin-top:8px}",
+            "</style>");
+
+    private static final String QR_ZH = String.join("\n",
+            "<div id=\"bfmqr\" role=\"dialog\" aria-modal=\"true\" aria-label=\"扫码连接\">",
+            " <div class=\"card\">",
+            "  <div class=\"t\">扫码打开</div>",
+            "  <img id=\"bfmqr-img\" alt=\"二维码\">",
+            "  <div class=\"u\" id=\"bfmqr-url\"></div>",
+            "  <div class=\"h\">同一 Wi-Fi 下用手机或平板扫这个码，直接打开当前地址；扫不开就手输上面的地址。</div>",
+            "  <button type=\"button\" onclick=\"bfmQrClose()\">关闭</button>",
+            " </div>",
+            "</div>",
+            "<script>/* bfm-qr-host：二维码由主机端画，另一台设备扫一下就能连 */",
+            "(function(){",
+            " var box=document.getElementById('bfmqr'),img=document.getElementById('bfmqr-img'),",
+            "     u=document.getElementById('bfmqr-url');",
+            " if(!box||!img)return;",
+            " window.bfmQrOpen=function(){",
+            "  var url=location.origin?location.origin+'/':(location.protocol+'//'+location.host+'/');",
+            "  img.src='/qr.png?u='+encodeURIComponent(url);",
+            "  u.textContent=url;",
+            "  box.classList.add('on');",
+            " };",
+            " window.bfmQrClose=function(){box.classList.remove('on')};",
+            " box.addEventListener('click',function(e){if(e.target===box)window.bfmQrClose()});",
+            " document.addEventListener('keydown',function(e){if(e.key==='Escape')window.bfmQrClose()});",
+            "})();",
+            "</script>");
+
+    private static final String QR_EN = String.join("\n",
+            "<div id=\"bfmqr\" role=\"dialog\" aria-modal=\"true\" aria-label=\"Scan to connect\">",
+            " <div class=\"card\">",
+            "  <div class=\"t\">Scan to open</div>",
+            "  <img id=\"bfmqr-img\" alt=\"QR code\">",
+            "  <div class=\"u\" id=\"bfmqr-url\"></div>",
+            "  <div class=\"h\">Scan this with a phone or tablet on the same Wi-Fi to open this address; if it will not scan, type the address above.</div>",
+            "  <button type=\"button\" onclick=\"bfmQrClose()\">Close</button>",
+            " </div>",
+            "</div>",
+            "<script>/* bfm-qr-host: the host draws the code, another device scans it */",
+            "(function(){",
+            " var box=document.getElementById('bfmqr'),img=document.getElementById('bfmqr-img'),",
+            "     u=document.getElementById('bfmqr-url');",
+            " if(!box||!img)return;",
+            " window.bfmQrOpen=function(){",
+            "  var url=location.origin?location.origin+'/':(location.protocol+'//'+location.host+'/');",
+            "  img.src='/qr.png?u='+encodeURIComponent(url);",
+            "  u.textContent=url;",
+            "  box.classList.add('on');",
+            " };",
+            " window.bfmQrClose=function(){box.classList.remove('on')};",
+            " box.addEventListener('click',function(e){if(e.target===box)window.bfmQrClose()});",
+            " document.addEventListener('keydown',function(e){if(e.key==='Escape')window.bfmQrClose()});",
+            "})();",
+            "</script>");
 
     private static final String AWAKE_ZH = String.join("\n",
             "<script>/* bfm-awake-host：开关落到手机（主机端） */",

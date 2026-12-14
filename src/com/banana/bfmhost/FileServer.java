@@ -31,7 +31,7 @@ import java.util.zip.ZipOutputStream;
  * 手机上的 HTTP 文件服务器：一个 accept 线程 + 一个线程池处理连接。
  *
  * 路由与主线 Python 版一一对应，因为网页端用的是同一份页面：
- *   GET  / /dl /ls /search /mk /rn /del /cp /mv /upart /updrop /zip
+ *   GET  / /dl /ls /search /mk /rn /del /cp /mv /upart /updrop /zip /awake /qr.png
  *   POST /dlzip /upstart /upchunk（以及老的 /mkdir /rename /del）
  *   PUT  /up（整包直传，老客户端用）
  * 只在局域网里用，不依赖任何第三方库。
@@ -505,6 +505,10 @@ final class FileServer {
                 }
                 if (path.equals("/awake")) {
                     awake(r, out);
+                    return;
+                }
+                if (path.equals("/qr.png")) {
+                    qrPng(r, out);
                     return;
                 }
                 if (path.equals("/favicon.ico")) {
@@ -1175,6 +1179,41 @@ final class FileServer {
      * 页面上的「☕ 防休眠」：?on=1 开、?on=0 关、?hb=1 续期、不带参数只问状态。
      * 主机端拿的是 CPU / Wi-Fi 锁，所以关掉浏览器后手机也能继续跑服务。
      */
+    /**
+     * 连接地址的二维码：/qr.png?u=<地址>&s=<每个模块几像素>。
+     * 不带 u 就用本机第一个局域网地址（网页上的「扫码连接」会把自己那一份地址带上，
+     * 从 https 页面打开的码就不会被扫成 http）。
+     */
+    private void qrPng(Req r, OutputStream out) throws IOException {
+        Map<String, String> p = r.params();
+        String url = p.get("u");
+        if (url == null || url.isEmpty()) {
+            List<String> ips = addrs == null ? new ArrayList<String>() : addrs.get();
+            url = "http://" + (ips.isEmpty() ? "127.0.0.1" : ips.get(0)) + ":" + port + "/";
+        }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            url = "http://" + url;
+        }
+        int scale = 8;
+        String s = p.get("s");
+        if (s != null) {
+            try {
+                scale = Math.max(2, Math.min(16, Integer.parseInt(s.trim())));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        byte[] png;
+        try {
+            png = Qr.png(url, scale, 4);
+        } catch (IllegalArgumentException e) {
+            fail(out, 400, Page.m("地址太长，画不成二维码：", "address too long for a QR code: ")
+                    + url.length() + " B");
+            return;
+        }
+        head(out, 200, "image/png", png.length, null);
+        out.write(png);
+    }
+
     private void awake(Req r, OutputStream out) throws IOException {
         AwakeHost a = awake;
         if (a == null) {

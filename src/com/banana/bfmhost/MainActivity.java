@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -21,11 +22,13 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.Collections;
 import java.util.List;
 
 /** 主机端界面：开关、地址、根目录状态、几行日志。 */
@@ -44,6 +47,10 @@ public class MainActivity extends Activity {
     private TextView status;
     private TextView hint;
     private LinearLayout addrs;
+    private LinearLayout qrRow;
+    private ImageView qrView;
+    private TextView qrTip;
+    private String qrUrl;
     private LinearLayout rootsBox;
     private LinearLayout logs;
     private Button toggle;
@@ -120,6 +127,26 @@ public class MainActivity extends Activity {
         addrs = new LinearLayout(this);
         addrs.setOrientation(LinearLayout.VERTICAL);
         card.addView(addrs);
+
+        qrRow = new LinearLayout(this);
+        qrRow.setOrientation(LinearLayout.VERTICAL);
+        qrRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        qrRow.setPadding(0, dp(10), 0, 0);
+        qrRow.setVisibility(View.GONE);
+        TextView qrTitle = text(getString(R.string.qr_title), 12, SUB);
+        qrTitle.setGravity(Gravity.CENTER_HORIZONTAL);
+        qrRow.addView(qrTitle);
+        qrView = new ImageView(this);
+        qrView.setAdjustViewBounds(true);
+        qrView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(dp(180), dp(180));
+        qlp.topMargin = dp(6);
+        qrRow.addView(qrView, qlp);
+        qrTip = text(getString(R.string.qr_tip), 11.5f, SUB);
+        qrTip.setGravity(Gravity.CENTER_HORIZONTAL);
+        qrTip.setPadding(dp(6), dp(6), dp(6), 0);
+        qrRow.addView(qrTip);
+        card.addView(qrRow);
 
         rootsBox = new LinearLayout(this);
         rootsBox.setOrientation(LinearLayout.VERTICAL);
@@ -287,8 +314,8 @@ public class MainActivity extends Activity {
                 : (err == null ? getString(R.string.hint_off) : err));
 
         addrs.removeAllViews();
+        List<Net.Ep> eps = on ? Net.eps() : Collections.<Net.Ep>emptyList();
         if (on) {
-            List<Net.Ep> eps = Net.eps();
             if (eps.isEmpty()) {
                 TextView t = text(getString(R.string.no_addr), 13, 0xFFC0392B);
                 addrs.addView(t);
@@ -310,6 +337,7 @@ public class MainActivity extends Activity {
                 addrs.addView(t);
             }
         }
+        updateQr(eps);
 
         rootsBox.removeAllViews();
         List<Root> rs = Roots.list(this);
@@ -330,6 +358,39 @@ public class MainActivity extends Activity {
             for (String s : ls) {
                 logs.addView(text(s, 11, SUB));
             }
+        }
+    }
+
+    /** 首页二维码：另一台设备扫一下就能打开，不用手输地址。地址没变就不重画。 */
+    private void updateQr(List<Net.Ep> eps) {
+        String url = HostService.running() && !eps.isEmpty()
+                ? "http://" + eps.get(0).ip + ":" + HostService.PORT + "/" : null;
+        if (url == null) {
+            qrUrl = null;
+            qrRow.setVisibility(View.GONE);
+            return;
+        }
+        if (url.equals(qrUrl)) {
+            qrRow.setVisibility(View.VISIBLE);
+            return;
+        }
+        try {
+            byte[] png = Qr.png(url, 8, 4);
+            qrView.setImageBitmap(BitmapFactory.decodeByteArray(png, 0, png.length));
+            final String u = url;
+            qrView.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    copy(u);
+                    Toast.makeText(MainActivity.this, getString(R.string.toast_copied, u),
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+            qrUrl = url;
+            qrRow.setVisibility(View.VISIBLE);
+        } catch (RuntimeException e) {
+            qrUrl = null;
+            qrRow.setVisibility(View.GONE);
         }
     }
 

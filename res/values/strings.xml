@@ -16,6 +16,8 @@
     <string name="btn_stop">Stop server</string>
     <string name="btn_grant">Grant all-files access</string>
     <string name="btn_open">Open on this phone</string>
+    <string name="qr_title">Scan to connect</string>
+    <string name="qr_tip">Scan with a phone or tablet on the same Wi-Fi; tap the code to copy the address.</string>
     <string name="btn_lang">🌐 English</string>
 
     <string name="toast_stopped">Stopped</string>
